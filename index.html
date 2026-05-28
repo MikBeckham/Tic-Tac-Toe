@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>✨ Tic Tac Toe ✨</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --x-color: #ff6b9d;
+      --o-color: #4ecdc4;
+      --bg1: #1a0533;
+      --bg2: #0d1b4b;
+      --accent: #f7d94c;
+      --cell-bg: rgba(255,255,255,0.05);
+      --cell-hover: rgba(255,255,255,0.12);
+      --win-line: #f7d94c;
+      --glow-x: 0 0 20px #ff6b9d88;
+      --glow-o: 0 0 20px #4ecdc488;
+    }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      background: linear-gradient(135deg, var(--bg1) 0%, var(--bg2) 100%);
+      font-family: 'Nunito', sans-serif;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ── Floating stars background ── */
+    .stars { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+    .star {
+      position: absolute;
+      border-radius: 50%;
+      background: white;
+      animation: twinkle var(--dur, 3s) ease-in-out infinite;
+      opacity: 0;
+    }
+    @keyframes twinkle {
+      0%,100% { opacity: 0; transform: scale(0.5); }
+      50%      { opacity: var(--op, 0.8); transform: scale(1); }
+    }
+
+    /* ── Nav ── */
+    nav {
+      width: 100%;
+      padding: 16px 24px;
+      background: rgba(255,255,255,0.05);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 10;
+      animation: slideDown .6s cubic-bezier(.34,1.56,.64,1);
+    }
+    @keyframes slideDown { from { transform: translateY(-100%); opacity: 0; } }
+    nav .logo {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.6rem;
+      background: linear-gradient(90deg, var(--x-color), var(--accent), var(--o-color));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: 1px;
+    }
+    nav .nav-emoji { font-size: 1.4rem; animation: spin 4s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Main layout ── */
+    .gameContainer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 40px;
+      padding: 40px 20px;
+      z-index: 1;
+      position: relative;
+    }
+
+    /* ── Board ── */
+    .board-wrap {
+      position: relative;
+      animation: popIn .7s cubic-bezier(.34,1.56,.64,1) .2s both;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.5) rotate(-10deg); }
+      to   { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+
+    .container {
+      display: grid;
+      grid-template: repeat(3, min(28vw, 140px)) / repeat(3, min(28vw, 140px));
+      position: relative;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow:
+        0 0 0 3px rgba(255,255,255,0.15),
+        0 20px 60px rgba(0,0,0,0.5),
+        0 0 80px rgba(247,217,76,0.1);
+      background: rgba(255,255,255,0.03);
+    }
+
+    .box {
+      border: 2px solid rgba(255,255,255,0.12);
+      font-size: min(14vw, 70px);
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      transition: background .2s;
+      overflow: hidden;
+    }
+    .box::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(255,255,255,0.15) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity .2s;
+    }
+    .box:hover::before { opacity: 1; }
+    .box:hover { background: var(--cell-hover); }
+
+    .boxtext {
+      font-family: 'Fredoka One', cursive;
+      line-height: 1;
+      position: relative;
+      z-index: 1;
+      transition: transform .1s;
+    }
+    .boxtext.x-mark {
+      color: var(--x-color);
+      text-shadow: var(--glow-x), 0 0 40px #ff6b9daa;
+      animation: markPop .35s cubic-bezier(.34,1.56,.64,1);
+    }
+    .boxtext.o-mark {
+      color: var(--o-color);
+      text-shadow: var(--glow-o), 0 0 40px #4ecdc4aa;
+      animation: markPop .35s cubic-bezier(.34,1.56,.64,1);
+    }
+    @keyframes markPop {
+      0%   { transform: scale(0) rotate(-20deg); opacity: 0; }
+      60%  { transform: scale(1.3) rotate(5deg); }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    /* Ripple on click */
+    .ripple {
+      position: absolute;
+      border-radius: 50%;
+      transform: scale(0);
+      animation: rippleOut .5s linear;
+      pointer-events: none;
+    }
+    @keyframes rippleOut {
+      to { transform: scale(4); opacity: 0; }
+    }
+
+    /* ── Win line ── */
+    .line {
+      position: absolute;
+      height: 6px;
+      width: 0;
+      background: linear-gradient(90deg, var(--x-color), var(--accent), var(--o-color));
+      border-radius: 4px;
+      top: 0; left: 0;
+      transform-origin: left center;
+      transition: width 0.6s cubic-bezier(.34,1.56,.64,1);
+      box-shadow: 0 0 20px var(--accent), 0 0 40px var(--accent);
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    /* Remove specific border utilities — use gap instead */
+    .bt-0 { border-top: none; }
+    .bb-0 { border-bottom: none; }
+    .bl-0 { border-left: none; }
+    .br-0 { border-right: none; }
+
+    /* ── Game Info Panel ── */
+    .gameInfo {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      animation: slideRight .7s cubic-bezier(.34,1.56,.64,1) .3s both;
+    }
+    @keyframes slideRight {
+      from { opacity: 0; transform: translateX(60px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .game-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.4rem, 4vw, 2.4rem);
+      text-align: center;
+      background: linear-gradient(135deg, #fff 0%, var(--accent) 50%, var(--o-color) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.2;
+    }
+
+    /* ── Status badge ── */
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 50px;
+      padding: 10px 22px;
+      backdrop-filter: blur(8px);
+      min-width: 200px;
+      justify-content: center;
+    }
+    .turn-dot {
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--x-color);
+      box-shadow: 0 0 10px var(--x-color);
+      transition: background .3s, box-shadow .3s;
+      animation: pulse 1.2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+    .turn-dot.o { background: var(--o-color); box-shadow: 0 0 10px var(--o-color); }
+    @keyframes pulse {
+      0%,100% { transform: scale(1); }
+      50%      { transform: scale(1.35); }
+    }
+    .info {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.2rem;
+      color: #fff;
+      transition: color .3s;
+    }
+
+    /* ── Score board ── */
+    .scoreboard {
+      display: flex;
+      gap: 16px;
+    }
+    .score-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 16px;
+      padding: 10px 20px;
+      min-width: 80px;
+      transition: transform .2s;
+    }
+    .score-card:hover { transform: translateY(-3px); }
+    .score-label { font-size: .75rem; color: rgba(255,255,255,0.5); font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+    .score-label.x { color: var(--x-color); }
+    .score-label.o { color: var(--o-color); }
+    .score-num {
+      font-family: 'Fredoka One', cursive;
+      font-size: 2rem;
+      color: #fff;
+      line-height: 1;
+    }
+    .score-num.bump { animation: bump .3s cubic-bezier(.34,1.56,.64,1); }
+    @keyframes bump { 0%,100% { transform: scale(1); } 50% { transform: scale(1.5); } }
+
+    /* ── Cat image ── */
+    .imgbox {
+      position: relative;
+    }
+    .imgbox img {
+      width: 0;
+      border-radius: 20px;
+      transition: width .8s cubic-bezier(.34,1.56,.64,1);
+      filter: drop-shadow(0 8px 24px rgba(247,217,76,0.4));
+    }
+    .imgbox.show img { width: 180px; }
+
+    /* ── Buttons ── */
+    .btn-row { display: flex; gap: 12px; }
+
+    #reset {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1rem;
+      padding: 10px 26px;
+      border: none;
+      border-radius: 50px;
+      background: linear-gradient(135deg, var(--x-color), #c84b9f);
+      color: white;
+      cursor: pointer;
+      box-shadow: 0 4px 20px rgba(255,107,157,0.4);
+      transition: transform .15s, box-shadow .15s;
+      position: relative;
+      overflow: hidden;
+    }
+    #reset::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: white;
+      opacity: 0;
+      transition: opacity .15s;
+    }
+    #reset:hover { transform: translateY(-2px) scale(1.05); box-shadow: 0 8px 30px rgba(255,107,157,0.6); }
+    #reset:hover::after { opacity: .08; }
+    #reset:active { transform: scale(.95); }
+
+    #muteBtn {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1rem;
+      padding: 10px 20px;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 50px;
+      background: rgba(255,255,255,0.08);
+      color: white;
+      cursor: pointer;
+      transition: transform .15s, background .15s;
+    }
+    #muteBtn:hover { background: rgba(255,255,255,0.15); transform: scale(1.05); }
+
+    /* ── Win overlay ── */
+    .win-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .win-message {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(2rem, 8vw, 5rem);
+      color: var(--accent);
+      text-shadow: 0 0 30px var(--accent), 0 4px 40px rgba(0,0,0,0.5);
+      opacity: 0;
+      transform: scale(0) rotate(-10deg);
+      transition: opacity .4s, transform .4s cubic-bezier(.34,1.56,.64,1);
+      text-align: center;
+      padding: 20px;
+    }
+    .win-message.show {
+      opacity: 1;
+      transform: scale(1) rotate(0deg);
+    }
+
+    /* ── Confetti ── */
+    .confetti-piece {
+      position: fixed;
+      width: 12px; height: 12px;
+      border-radius: 2px;
+      pointer-events: none;
+      z-index: 200;
+      animation: confettiFall var(--fall, 2s) ease-in var(--delay, 0s) forwards;
+    }
+    @keyframes confettiFall {
+      0%   { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+    }
+
+    /* ── Draw shake ── */
+    @keyframes shakeBoard {
+      0%,100% { transform: rotate(0deg); }
+      20%     { transform: rotate(-4deg); }
+      40%     { transform: rotate(4deg); }
+      60%     { transform: rotate(-3deg); }
+      80%     { transform: rotate(3deg); }
+    }
+    .shake { animation: shakeBoard .5s ease; }
+
+    /* ── Responsive ── */
+    @media (max-width: 600px) {
+      .gameContainer { gap: 24px; padding: 24px 12px; }
+      .scoreboard { gap: 10px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Stars -->
+<div class="stars" id="stars"></div>
+
+<!-- Nav -->
+<nav>
+  <span class="nav-emoji">⭐</span>
+  <span class="logo">MyTicTacToe</span>
+</nav>
+
+<!-- Game -->
+<div class="gameContainer">
+
+  <!-- Board -->
+  <div class="board-wrap" id="boardWrap">
+    <div class="container" id="board">
+      <div class="line" id="winLine"></div>
+      <div class="box bt-0 bl-0"><span class="boxtext"></span></div>
+      <div class="box bt-0"><span class="boxtext"></span></div>
+      <div class="box bt-0 br-0"><span class="boxtext"></span></div>
+      <div class="box bl-0"><span class="boxtext"></span></div>
+      <div class="box"><span class="boxtext"></span></div>
+      <div class="box br-0"><span class="boxtext"></span></div>
+      <div class="box bl-0 bb-0"><span class="boxtext"></span></div>
+      <div class="box bb-0"><span class="boxtext"></span></div>
+      <div class="box bb-0 br-0"><span class="boxtext"></span></div>
+    </div>
+  </div>
+
+  <!-- Info Panel -->
+  <div class="gameInfo">
+    <h1 class="game-title">✨ Tic Tac Toe ✨</h1>
+
+    <div class="status-badge">
+      <div class="turn-dot" id="turnDot"></div>
+      <span class="info" id="info">Turn for X</span>
+    </div>
+
+    <div class="scoreboard">
+      <div class="score-card">
+        <span class="score-label x">X Wins</span>
+        <span class="score-num" id="scoreX">0</span>
+      </div>
+      <div class="score-card">
+        <span class="score-label" style="color:rgba(255,255,255,.4)">Draw</span>
+        <span class="score-num" id="scoreDraw">0</span>
+      </div>
+      <div class="score-card">
+        <span class="score-label o">O Wins</span>
+        <span class="score-num" id="scoreO">0</span>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button id="reset">🔄 Reset</button>
+      <button id="muteBtn">🔊 Sound</button>
+    </div>
+
+    <div class="imgbox" id="imgbox">
+      <img src="excited.gif" alt="Excited cat" />
+    </div>
+  </div>
+</div>
+
+<!-- Win overlay -->
+<div class="win-overlay" id="winOverlay">
+  <div class="win-message" id="winMsg"></div>
+</div>
+
+<script>
+  /* ── Stars ── */
+  const starsEl = document.getElementById('stars');
+  for (let i = 0; i < 80; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    const size = Math.random() * 3 + 1;
+    s.style.cssText = `
+      width:${size}px; height:${size}px;
+      top:${Math.random()*100}%; left:${Math.random()*100}%;
+      --dur:${Math.random()*4+2}s;
+      --op:${Math.random()*0.7+0.3};
+      animation-delay:${Math.random()*5}s;
+    `;
+    starsEl.appendChild(s);
+  }
+
+  /* ── Audio ── */
+  let muted = false;
+  const music   = new Audio('music.mp3');
+  const audioTurn = new Audio('ting.mp3');
+  const gameover  = new Audio('gameover.mp3');
+  music.loop = true; music.volume = 0.3;
+
+  document.getElementById('muteBtn').addEventListener('click', () => {
+    muted = !muted;
+    music.muted = muted;
+    audioTurn.muted = muted;
+    gameover.muted = muted;
+    document.getElementById('muteBtn').textContent = muted ? '🔇 Muted' : '🔊 Sound';
+  });
+
+  // Try to start music (autoplay gated)
+  document.addEventListener('click', () => { if (!muted) music.play().catch(()=>{}); }, { once: true });
+
+  /* ── Game State ── */
+  let turn = 'X';
+  let isgameover = false;
+  let moveCount = 0;
+  let scores = { X: 0, O: 0, Draw: 0 };
+
+  const infoEl    = document.getElementById('info');
+  const turnDot   = document.getElementById('turnDot');
+  const winLine   = document.getElementById('winLine');
+  const imgbox    = document.getElementById('imgbox');
+  const winMsg    = document.getElementById('winMsg');
+  const winOverlay = document.getElementById('winOverlay');
+  const scoreXEl  = document.getElementById('scoreX');
+  const scoreOEl  = document.getElementById('scoreO');
+  const scoreDrawEl = document.getElementById('scoreDraw');
+  const boardWrap = document.getElementById('boardWrap');
+
+  function setTurnUI(t) {
+    infoEl.textContent = `Turn for ${t}`;
+    infoEl.style.color = t === 'X' ? 'var(--x-color)' : 'var(--o-color)';
+    turnDot.className = 'turn-dot' + (t === 'O' ? ' o' : '');
+  }
+
+  /* ── Win config ── */
+  const wins = [
+    [0,1,2], [3,4,5], [6,7,8],   // rows
+    [0,3,6], [1,4,7], [2,5,8],   // cols
+    [0,4,8], [2,4,6],            // diagonals
+  ];
+
+  function drawWinLine(firstIdx, lastIdx) {
+    const board = document.getElementById('board');
+    const boxes = document.querySelectorAll('.box');
+    const boardRect = board.getBoundingClientRect();
+
+    const r1 = boxes[firstIdx].getBoundingClientRect();
+    const r2 = boxes[lastIdx].getBoundingClientRect();
+
+    // Centers of first and last cell relative to board
+    const x1 = r1.left + r1.width / 2  - boardRect.left;
+    const y1 = r1.top  + r1.height / 2 - boardRect.top;
+    const x2 = r2.left + r2.width / 2  - boardRect.left;
+    const y2 = r2.top  + r2.height / 2 - boardRect.top;
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    const angle  = Math.atan2(dy, dx) * 180 / Math.PI;
+
+    // Position line at start cell center, rotate toward end cell
+    winLine.style.top       = `${y1}px`;
+    winLine.style.left      = `${x1}px`;
+    winLine.style.transform = `translateY(-50%) rotate(${angle}deg)`;
+    winLine.style.width     = `${length}px`;
+  }
+
+  function checkWin() {
+    const bt = document.querySelectorAll('.boxtext');
+    for (const [a,b,c] of wins) {
+      if (bt[a].innerText && bt[a].innerText === bt[b].innerText && bt[b].innerText === bt[c].innerText) {
+        const winner = bt[a].innerText;
+        isgameover = true;
+        scores[winner]++;
+        updateScores(winner);
+
+        drawWinLine(a, c);
+
+        infoEl.textContent = `${winner} Wins! 🎉`;
+        infoEl.style.color = winner === 'X' ? 'var(--x-color)' : 'var(--o-color)';
+        imgbox.classList.add('show');
+
+        showWinMessage(`${winner} Wins! 🏆`);
+        launchConfetti();
+        gameover.play().catch(()=>{});
+        return;
+      }
+    }
+
+    // Draw
+    if (moveCount === 9) {
+      isgameover = true;
+      scores.Draw++;
+      scoreDrawEl.textContent = scores.Draw;
+      bumpScore(scoreDrawEl);
+      infoEl.textContent = "It's a Draw! 🤝";
+      infoEl.style.color = 'var(--accent)';
+      boardWrap.classList.add('shake');
+      setTimeout(() => boardWrap.classList.remove('shake'), 600);
+      showWinMessage("Draw! 🤝");
+    }
+  }
+
+  function updateScores(winner) {
+    if (winner === 'X') { scoreXEl.textContent = scores.X; bumpScore(scoreXEl); }
+    else                { scoreOEl.textContent = scores.O; bumpScore(scoreOEl); }
+  }
+  function bumpScore(el) {
+    el.classList.remove('bump');
+    void el.offsetWidth;
+    el.classList.add('bump');
+  }
+
+  /* ── Confetti ── */
+  function launchConfetti() {
+    const colors = ['#ff6b9d','#4ecdc4','#f7d94c','#a78bfa','#fb923c','#34d399'];
+    for (let i = 0; i < 100; i++) {
+      const c = document.createElement('div');
+      c.className = 'confetti-piece';
+      c.style.cssText = `
+        left:${Math.random()*100}vw;
+        background:${colors[Math.floor(Math.random()*colors.length)]};
+        --fall:${Math.random()*2+1.5}s;
+        --delay:${Math.random()*1}s;
+        border-radius:${Math.random()>0.5?'50%':'2px'};
+        width:${Math.random()*10+6}px;
+        height:${Math.random()*10+6}px;
+      `;
+      document.body.appendChild(c);
+      setTimeout(() => c.remove(), 4000);
+    }
+  }
+
+  /* ── Win overlay message ── */
+  function showWinMessage(text) {
+    winMsg.textContent = text;
+    winMsg.classList.add('show');
+    setTimeout(() => winMsg.classList.remove('show'), 2500);
+  }
+
+  /* ── Ripple effect ── */
+  function addRipple(box, color) {
+    const r = document.createElement('div');
+    r.className = 'ripple';
+    r.style.cssText = `background:${color}33; width:100%; padding-top:100%; top:0; left:0;`;
+    box.appendChild(r);
+    setTimeout(() => r.remove(), 600);
+  }
+
+  /* ── Box click logic ── */
+  document.querySelectorAll('.box').forEach(box => {
+    const bt = box.querySelector('.boxtext');
+    box.addEventListener('click', () => {
+      if (isgameover || bt.innerText !== '') return;
+
+      bt.innerText = turn;
+      bt.className = 'boxtext ' + (turn === 'X' ? 'x-mark' : 'o-mark');
+      addRipple(box, turn === 'X' ? '#ff6b9d' : '#4ecdc4');
+      moveCount++;
+
+      if (!muted) { audioTurn.currentTime = 0; audioTurn.play().catch(()=>{}); }
+
+      checkWin();
+
+      if (!isgameover) {
+        turn = turn === 'X' ? 'O' : 'X';
+        setTurnUI(turn);
+      }
+    });
+  });
+
+  /* ── Reset ── */
+  document.getElementById('reset').addEventListener('click', () => {
+    document.querySelectorAll('.boxtext').forEach(bt => {
+      bt.innerText = '';
+      bt.className = 'boxtext';
+    });
+    turn = 'X';
+    isgameover = false;
+    moveCount = 0;
+    winLine.style.width = '0';
+    winLine.style.transform = 'translateY(-50%) rotate(0deg)';
+    winLine.style.top = '0';
+    winLine.style.left = '0';
+    imgbox.classList.remove('show');
+    winMsg.classList.remove('show');
+    setTurnUI('X');
+  });
+
+  /* ── Init ── */
+  setTurnUI('X');
+</script>
+</body>
+</html>
